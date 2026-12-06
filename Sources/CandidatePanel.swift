@@ -170,7 +170,7 @@ private struct CandidateList: View {
             }
         } else {
             CandidateFlowLayout {
-                ForEach(Array(session.candidates.prefix(5).enumerated()),id:\.offset) { index,text in candidate(index,text,large:false).id(index) }
+                ForEach(Array(session.candidates.enumerated()),id:\.offset) { index,text in candidate(index,text,large:false).id(index) }
                 if session.snapshot.page > 0 || !session.snapshot.lastPage {
                     HStack(spacing:8) {
                         if session.snapshot.page > 0 { Button { session.handle(key:0xff55) } label:{Image(systemName:"chevron.left")}.help("上一页（- / Page Up）") }
@@ -181,17 +181,19 @@ private struct CandidateList: View {
         }
     }
     private func candidate(_ index:Int,_ text:String,large:Bool) -> some View {
-        Button { session.choose(index) } label: {
+        let corrected = session.snapshot.correctionIndex == index
+        return Button { session.choose(index) } label: {
             HStack(alignment:.firstTextBaseline,spacing:7) {
                 Text(session.engine.isLiteralInput ? "原文" : "\(index+1)").font(.system(size:10)).foregroundStyle(.secondary).fixedSize()
                 Text(text).font(.system(size:large ? 13 : 15)).multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
+                if corrected { Text("纠错").font(.system(size:10)).foregroundStyle(.secondary).fixedSize() }
                 if large { Spacer(minLength:0) }
             }.padding(.horizontal,8).padding(.vertical,large ? 8 : 6)
                 .foregroundStyle(index == session.highlighted ? purple : Color.primary)
                 .background(index == session.highlighted ? purple.opacity(0.1) : .clear)
                 .clipShape(RoundedRectangle(cornerRadius:5))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).help(text).accessibilityLabel(session.engine.isLiteralInput ? "原文 \(text)" : "\(index+1) \(text)")
+        }.buttonStyle(.plain).help(text).accessibilityLabel(session.engine.isLiteralInput ? "原文 \(text)" : "\(index+1) \(text)\(corrected ? "，纠错候选" : "")")
     }
 }
 

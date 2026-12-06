@@ -24,6 +24,8 @@ struct CoreTests {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("TranslateTypeTests-"+UUID().uuidString)
         try PinyinEngine.initialize(resources:root.appendingPathComponent("Resources"),user:temp)
         defer { try? FileManager.default.removeItem(at:temp) }
+        try checkPinyinCorrection(store:reopened)
+        try await checkPersonalRanking(store:reopened,root:temp)
         for layout in PinyinLayout.allCases {
             for translating in [false,true] {
                 let punctuation = CompositionSession(engine:try PinyinEngine(layout:layout),translateEnabled:translating)
@@ -459,6 +461,123 @@ struct CoreTests {
             check(!session.hasPendingInput && (translating ? session.draft == prefix+suffix : output == prefix+suffix),"\(mode)：剩余拼音可继续右键选词，空格按两次选择组合结果")
         }
     }
+    @MainActor private static func checkPinyinCorrection(store:ConfigurationStore) throws {
+        func compose(_ input:String,_ prefix:String? = nil,layout:PinyinLayout = .fullPinyin) throws -> CompositionSession {
+            let session = CompositionSession(engine:try PinyinEngine(layout:layout),translateEnabled:false,store:store)
+            session.setContext(prefix)
+            for key in input.utf8 { session.handle(key:Int(key)) }
+            return session
+        }
+        let original = try compose("nihai")
+        check(original.snapshot.correctionIndex == nil && original.candidates.contains("你还"),"全拼纠错默认关闭，nihai 保留原候选")
+        store.typoCorrectionEnabled = true
+        defer { store.typoCorrectionEnabled = false }
+        let number = try compose("nihai")
+        guard let correction = number.snapshot.correctionIndex else { fatalError("nihai 应提供纠错候选，原候选：\(number.candidates)") }
+        check(number.candidates[correction] == "你好" && correction == original.candidates.count && number.snapshot.highlightedCandidate == original.snapshot.highlightedCandidate,"nihai 追加你好，保留原候选次序和首选")
+        var output = ""
+        number.onInsert = { output += $0 }; number.handle(key:49+correction)
+        check(output == "你好" && !number.hasPendingInput,"数字键按显示位置选择纠错候选")
+        let lookup = try compose("nihao")
+        check(lookup.snapshot.highlightedCandidate == "你好" && !lookup.candidates.contains("你还"),"准确输入 nihao 时保留你好首选")
+        let twoSlips = try compose("xurshenh","大")
+        check(twoSlips.snapshot.highlightedCandidate == "学生" && twoSlips.snapshot.correctionIndex == 0,"长拼音前缀搜索用两次相邻键替换找回学生")
+        let cleanLong = try compose("xuesheng","大")
+        check(cleanLong.snapshot.highlightedCandidate == "学生","允许两次误键时仍保留正确长拼音的首选")
+        let intentional = try compose("nihai")
+        output = ""; intentional.onInsert = { output += $0 }; intentional.handle(key:32)
+        check(output == original.snapshot.highlightedCandidate,"没有强上下文时，空格仍选原拼音")
+        let click = try compose("nihai")
+        output = ""; click.onInsert = { output += $0 }; click.choose(correction)
+        check(output == "你好","点击纠错候选提交显示的词")
+        let arrow = try compose("nihai")
+        for _ in 0..<correction { arrow.handle(key:0xff53) }
+        check(arrow.snapshot.highlightedCandidate == "你好" && arrow.snapshot.input == "nihai","方向键可选中纠错候选并保留原按键")
+        output = ""; arrow.onInsert = { output += $0 }; arrow.handle(key:44)
+        check(output == "你好，" && !arrow.hasPendingInput,"标点提交高亮的纠错候选")
+        let page = try compose("nihai")
+        page.handle(key:0xff56)
+        check(page.snapshot.page == 1 && page.snapshot.correctionIndex == nil,"翻页使用原候选索引")
+
+        let noContext = try compose("dangan")
+        let contextual = try compose("dangan","解决")
+        check(noContext.snapshot.highlightedCandidate == "档案" && contextual.candidates.contains("档案") && contextual.snapshot.correctionIndex == 0 && contextual.snapshot.highlightedCandidate == "方案","解决 + dangan：强上下文提升方案并保留档案")
+        output = ""; contextual.onInsert = { output += $0 }; contextual.handle(key:32)
+        check(output == "方案","空格提交明确胜出的纠错首选")
+        let exact = try compose("dangan","解决")
+        guard let exactIndex = exact.candidates.firstIndex(of:"档案") else { fatalError("原拼音的档案仍须可选") }
+        output = ""; exact.onInsert = { output += $0 }; exact.handle(key:49+exactIndex)
+        check(output == "档案","数字键可确认被纠错项移位的原候选")
+        let preserved = try compose("dangan","解决")
+        output = ""; preserved.onInsert = { output += $0 }
+        preserved.invalidateContext("focus-lost",preserveHighlight:true); preserved.flushOriginal()
+        check(output == "方案","宿主结束组合时确认已经显示的纠错首选")
+        let raw = try compose("dangan","解决")
+        output = ""; raw.onInsert = { output += $0 }; raw.handle(key:0xff0d)
+        check(output == "dangan","Enter 照常提交原始按键")
+        let domain = try compose("nihai.com")
+        output = ""; domain.onInsert = { output += $0 }; domain.handle(key:32)
+        check(output == "nihai.com","全拼纠错不改变网址原文")
+        let double = try compose("nihk",layout:.sogou)
+        check(double.snapshot.correctionIndex == nil && double.candidates.contains("你好"),"正确双拼编码保留原有候选")
+        let disabled = try compose("nihai")
+        store.typoCorrectionEnabled = false; disabled.refreshRankingSettings()
+        check(disabled.snapshot.correctionIndex == nil && disabled.candidates == original.candidates,"关闭纠错立即恢复原候选")
+    }
+
+    @MainActor private static func checkPersonalRanking(store:ConfigurationStore,root:URL) async throws {
+        func compose(_ prefix:String = "上") throws -> CompositionSession {
+            let session = CompositionSession(engine:try PinyinEngine(),translateEnabled:false,store:store)
+            session.setContext(prefix)
+            for key in "hai".utf8 { session.handle(key:Int(key)) }
+            return session
+        }
+        check(!store.personalRankingEnabled,"个性化 LTR 默认关闭")
+        store.personalRankingEnabled = true
+        defer { store.personalRankingEnabled = false; try? PinyinEngine.resetPersonalRanking() }
+        let baseline = try compose()
+        check(baseline.snapshot.highlightedCandidate == "海","LTR 无个人样本时保留现有上下文排序")
+        for method in 0..<3 {
+            let session = try compose()
+            guard let chosen = session.candidates.firstIndex(of:"还") else { fatalError("选词测试需要还") }
+            var output = ""
+            session.onInsert = { output += $0 }
+            if method == 0 { session.handle(key:49+chosen) }
+            if method == 1 { session.choose(chosen) }
+            if method == 2 {
+                for _ in 0..<chosen { session.handle(key:0xff53) }
+                session.handle(key:32)
+            }
+            check(output == "还","LTR 从数字、点击和方向键后空格确认的完整候选学习（\(method+1)/3）")
+            if method == 0 {
+                let afterOne = try compose()
+                check(afterOne.snapshot.highlightedCandidate == "海","一次换选证据不足以提到首位")
+            }
+        }
+        let trained = try compose()
+        check(trained.snapshot.highlightedCandidate == "还" && Set(trained.candidates) == Set(baseline.candidates),"LTR 主动换选后更新权重并重排同一批候选")
+        let cachedFirst = baseline.snapshot.highlightedCandidate
+        baseline.refreshRankingSettings(force:true)
+        check(baseline.snapshot.highlightedCandidate == cachedFirst,"另一会话的学习不会改变已经展示的候选顺序")
+        let file = root.appendingPathComponent("CandidateRanking/weights-v1.json")
+        try await until { FileManager.default.fileExists(atPath:file.path) }
+        let reloaded = PersonalCandidateRanker(file:file)
+        let words = ["海","还"]
+        let matched = PersonalCandidateRanker.Query(layout:.fullPinyin,input:"hai",prefix:"上")!
+        let unmatched = PersonalCandidateRanker.Query(layout:.fullPinyin,input:"hai",prefix:"墙上")!
+        check(reloaded.preferred(query:matched,candidates:words,baseline:0) == 1,"重载本机权重后仍有学到的顺序")
+        check(reloaded.preferred(query:unmatched,candidates:words,baseline:0) == 0,"弱的末字特征不会把偏好推广到墙上")
+        let saved = try String(contentsOf:file,encoding:.utf8)
+        check(!saved.contains("hai") && !saved.contains("还") && !saved.contains("上"),"持久化只含哈希参数和权重")
+        store.personalRankingEnabled = false
+        trained.refreshRankingSettings()
+        check(trained.snapshot.highlightedCandidate == "海","关闭 LTR 后立即恢复基线首选")
+        try PinyinEngine.resetPersonalRanking()
+        store.personalRankingEnabled = true
+        let reset = try compose()
+        check(!FileManager.default.fileExists(atPath:file.path) && reset.snapshot.highlightedCandidate == "海","清除学习删除磁盘权重并恢复冷启动顺序")
+    }
+
     static func check(_ condition:Bool,_ message:String) { if !condition { fatalError(message) }; print("PASS: "+message) }
     static func requests() async throws -> [[String:Any]] {
         let (data,_) = try await URLSession.shared.data(from:URL(string:"http://127.0.0.1:18887/count")!)

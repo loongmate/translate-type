@@ -2,14 +2,14 @@
 
 macOS 原生输入法：离线中文拼音 + 用户主动触发的 AI 文字处理，支持翻译、润色和问答。使用 Swift、AppKit、InputMethodKit 与 Rime；没有网页主界面。
 
-## 下载预览版
+## 下载
 
-[0.1.0-beta.6（build 47）](https://github.com/loongmate/translate-type/releases/tag/v0.1.0-beta.6) 提供 macOS 13+ 的自动安装 DMG：
+[0.1.1（build 48）](https://github.com/loongmate/translate-type/releases/tag/v0.1.1) 提供 macOS 13+ 的自动安装 DMG：
 
-- [Apple Silicon（M 系列）下载](https://github.com/loongmate/translate-type/releases/download/v0.1.0-beta.6/FangCun-0.1.0-build47-AppleSilicon-installer.dmg)
-- [Intel 下载](https://github.com/loongmate/translate-type/releases/download/v0.1.0-beta.6/FangCun-0.1.0-build47-Intel-installer.dmg)
+- [Apple Silicon（M 系列）下载](https://github.com/loongmate/translate-type/releases/download/v0.1.1/FangCun-0.1.1-build48-AppleSilicon-installer.dmg)
+- [Intel 下载](https://github.com/loongmate/translate-type/releases/download/v0.1.1/FangCun-0.1.1-build48-Intel-installer.dmg)
 
-打开 DMG，双击「安装方寸输入法」并点击安装。若首次安装提示「需要重新登录」，请保存工作后退出登录并重新登录。升级保留配置和词库。升级后若原应用窗口无法继续输入，请重新登录后再选择方寸。两种架构的输入法、安装器和 DMG 均已签名并通过 Apple 公证。详见 [安装、升级与发布说明](docs/releases/v0.1.0-beta.6.md)。
+打开 DMG，双击「安装方寸输入法」并点击安装。若首次安装提示「需要重新登录」，请保存工作后退出登录并重新登录。升级保留配置和词库。升级后若原应用窗口无法继续输入，请重新登录后再选择方寸。两种架构的输入法、安装器和 DMG 均已签名并通过 Apple 公证。详见 [安装、升级与发布说明](docs/releases/v0.1.1.md)。
 
 ## 本机构建和安装
 
@@ -35,9 +35,9 @@ macOS 原生输入法：离线中文拼音 + 用户主动触发的 AI 文字处�
 - **双拼**：设置 → 输入 → 拼音输入方式选「双拼」，再选方案。支持搜狗、小鹤、自然码、微软、智能 ABC、拼音加加、紫光；也可从系统输入法菜单的「拼音方案」切换。自动保存，不需要填写模型配置。若有未选完的拼音，会在这段选完后切换，已确认的译英草稿保留。详细键位样例和验收见 [双拼使用与验收](docs/testing/double-pinyin-build13.md)。
 - 拼音中可以直接夹英文：`tuopanlidelogo` → `托盘里的logo`，`woyaoxiugaibug` → `我要修改bug`。中英重码时提供候选，例如 `women` 优先显示「我们」，也可选择英文。
 - **Shift** 单独轻按切换中英文直输；长按、配合字母、快捷键或鼠标操作不会切换。切换到其他输入法再返回方寸时默认中文，保留所选拼音方案。系统只保留一个「方寸输入法」入口，中英切换不改变输入源。附加的紫色语言状态图标随模式显示「中」或「英」，切换到其他输入法时隐藏；系统原生输入菜单图标仍固定为「方」。候选窗显示当前方案简称或「EN」，点击也可切换中英文。英文直输保留半角标点。
-- 有未选词的拼音时 **Enter** 原样输入字母，不将 `logo` 改为中文或添加显示用的分隔空格。已有待定句号时，Enter 确认预编辑区显示的内容。
-- **中文标点**：未确认拼音后按逗号、问号等中文标点，会同时确认当前高亮候选，例如 `nihao → ,` 得到 `你好，`，无需先按空格。未选拼音后的 `.` 先显示为中文句号，继续输入或按确认键时再提交。选完词后的句号立即提交。`/` 和 `\` 输入顿号 `、`，双引号依次输入 `“` 和 `”`。
-- 中文模式可直接输入 `baidu.com`、`www.baidu.com` 等网址，裸域名识别 `.com`、`.cn`、`.net` 和 `.org`。`@`、`_`、`|` 等普通符号也可开启原文片段，例如 `test@example.com`、`foo_bar`。片段内后续字母、数字和符号保持原样，空格、Enter 或点击「原文」确认整个片段。输入带协议的完整网址、路径和代码时，可轻按 **Shift** 切到英文模式，所有标点保留半角。
+- 有未选词的拼音时 **Enter** 原样输入字母，不将 `logo` 改为中文或添加显示用的分隔空格。已有待定句号时，Enter 同时确认前面的中文和句号。
+- **中文标点**：未确认拼音后按逗号、问号等中文标点，会同时确认当前高亮候选，例如 `nihao → ,` 得到 `你好，`，无需先按空格。未选拼音后的 `.` 先显示为中文句号。后续拼音可继续选词，在选词或输入其他标点时一并提交。选完词后的句号立即提交。`/` 和 `\` 输入顿号 `、`，双引号依次输入 `“` 和 `”`。
+- 中文模式可直接输入 `baidu.com`、`ditu.baidu.com`、`www.baidu.com`、`chaofan.wang` 等网址。纯字母域名使用随应用打包的 [IANA 顶级域名表](https://data.iana.org/TLD/tlds-alpha-by-domain.txt) 离线识别。`.com`、`.cn`、`.net` 和 `.org` 直接进入原文模式。其他已登记后缀同时提供网址和拼音候选，两字母后缀优先显示拼音候选。`@`、`_`、`|` 等普通符号也可开启原文片段，例如 `test@example.com`、`foo_bar`。空格或点击候选可确认原文。输入带协议的完整网址、路径和代码时，可轻按 **Shift** 切到英文模式。
 - 拼音状态保留 **`-` / `=` / `+` 翻页**和 **`'` 隔音**；搜狗、微软、紫光双拼保留 **`;` 编码**。这些键进入「原文」片段后按普通字符输入。片段首个符号属于这类功能键时，可先轻按 Shift 切英文输入。
 - 点击候选窗的 AI 动作名称，或按 **Ctrl + Shift + E** 开启：选词后暂存在预编辑区，英文直输也会暂存。默认动作是「译英」，旁边的下拉箭头可选择英语润色、回答问题等预设或已有自定义动作；选择动作不会改变开关状态。
 - **设置 → 候选动作**：选择动作、编辑指令或新建自定义动作。动作名称就是候选框按钮的名称，过长时缩略显示；指令独立使用，不附加翻译规则。与临时编辑区共用动作库，两处分别记住所选动作。保存立即生效，不调用模型。

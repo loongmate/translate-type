@@ -21,7 +21,7 @@ final class ScratchpadEditor: NSObject, NSWindowDelegate, NSTextViewDelegate, Dr
     private let previewToggle = WorkspaceButton("预览",symbol:"sidebar.right",target:nil,action:nil,kind:.soft)
     private let language = WorkspaceButton("中 ⇧",target:nil,action:nil)
     private let status = NSTextField(labelWithString:"")
-    private let fileLabel = WorkspaceStyle.label("未命名",size:12,color:WorkspaceStyle.ink)
+    private let fileLabel = WorkspaceStyle.label("未命名",size:12,weight:.medium,color:WorkspaceStyle.ink)
     private let savedLabel = WorkspaceStyle.label("已自动保存",size:10)
     private var lineNumbers: WorkspaceLineNumbers?
     private var previewSurface: NSView?
@@ -29,7 +29,6 @@ final class ScratchpadEditor: NSObject, NSWindowDelegate, NSTextViewDelegate, Dr
     private let previewLabel = NSTextField(labelWithString:"预览")
     private let previewBox = NSStackView()
     private let content = NSStackView()
-    private var editorBox: NSView!
     private var rendering = false, restoring = false
     private var previousText = "", previousSelection = NSRange(location:0,length:0)
     private var shift = ShiftTap()
@@ -310,26 +309,27 @@ final class ScratchpadEditor: NSObject, NSWindowDelegate, NSTextViewDelegate, Dr
         func button(_ title:String,_ symbol:String,_ action:Selector) -> WorkspaceButton { WorkspaceButton(title,symbol:symbol,target:self,action:action) }
         let toolbar = WorkspaceStyle.row(spacing:8); toolbar.heightAnchor.constraint(equalToConstant:50).isActive = true; toolbar.edgeInsets = NSEdgeInsets(top:10,left:20,bottom:10,right:18)
         let fileIcon = NSImageView(image:WorkspaceStyle.symbol("doc.text")!); fileIcon.contentTintColor = WorkspaceStyle.accent
+        fileLabel.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        fileLabel.setContentHuggingPriority(.defaultHigh,for:.horizontal)
         toolbar.addArrangedSubview(fileIcon); toolbar.addArrangedSubview(fileLabel)
-        toolbar.addArrangedSubview(WorkspaceStyle.label("临时草稿",size:10,color:WorkspaceStyle.subtle)); toolbar.addArrangedSubview(WorkspaceStyle.spacer())
-        toolbar.addArrangedSubview(savedLabel)
+        toolbar.addArrangedSubview(WorkspaceStyle.spacer())
         let clear = button("","square.and.pencil",#selector(clearText)); clear.toolTip = "新建空白草稿"; clear.setAccessibilityLabel("新建空白草稿"); toolbar.addArrangedSubview(clear)
         toolbar.addArrangedSubview(button("打开","folder",#selector(openFile)))
-        toolbar.addArrangedSubview(button("另存为","square.and.arrow.down",#selector(saveFile)))
+        let save = button("另存为","square.and.arrow.down",#selector(saveFile))
+        toolbar.addArrangedSubview(save)
+        toolbar.setCustomSpacing(16,after:save)
+        let find = button("查找","magnifyingglass",#selector(findText)); find.toolTip = "查找 · ⌘F"; toolbar.addArrangedSubview(find)
+        let copy = button("复制","doc.on.doc",#selector(copyText)); copy.toolTip = "复制选中文字或全文"; toolbar.addArrangedSubview(copy)
+        toolbar.setCustomSpacing(16,after:copy)
         previewToggle.target = self; previewToggle.action = #selector(togglePreview); toolbar.addArrangedSubview(previewToggle)
         let theme = button("","moon",#selector(toggleAppearance)); theme.setAccessibilityLabel("切换浅色或深色外观"); theme.toolTip = "切换浅色或深色外观"; toolbar.addArrangedSubview(theme)
         let zoom = button("","arrow.up.left.and.arrow.down.right",#selector(zoomWindow)); zoom.setAccessibilityLabel("放大窗口"); toolbar.addArrangedSubview(zoom)
         WorkspaceStyle.fillWidth(toolbar,in:root)
         let divider = NSBox(); divider.boxType = .separator; WorkspaceStyle.fillWidth(divider,in:root)
         content.orientation = .horizontal; content.spacing = 1; content.distribution = .fillEqually; content.alignment = .top
-        let sourceSurface = WorkspaceSurface(WorkspaceStyle.soft)
-        let left = WorkspaceStyle.column(); sourceSurface.addSubview(left); WorkspaceStyle.pin(left,to:sourceSurface); editorBox = left
-        let heading = WorkspaceStyle.row(); heading.heightAnchor.constraint(equalToConstant:46).isActive = true; heading.edgeInsets = NSEdgeInsets(top:8,left:20,bottom:8,right:16)
-        heading.addArrangedSubview(WorkspaceStyle.label("编辑",size:11)); heading.addArrangedSubview(WorkspaceStyle.spacer())
-        let find = button("","magnifyingglass",#selector(findText)); find.setAccessibilityLabel("查找文字"); find.toolTip = "查找 · ⌘F"; heading.addArrangedSubview(find)
-        let copy = button("","doc.on.doc",#selector(copyText)); copy.setAccessibilityLabel("复制编辑内容"); heading.addArrangedSubview(copy)
-        WorkspaceStyle.fillWidth(heading,in:left)
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.borderType = .noBorder
+        // Keep AppKit's ruler edge from drawing into the toolbar and title bar.
+        scroll.clipsToBounds = true
         scroll.drawsBackground = true; scroll.backgroundColor = WorkspaceStyle.soft
         textView.owner = self; textView.delegate = self; textView.isRichText = false; textView.allowsUndo = false; textView.usesFindBar = true; textView.isIncrementalSearchingEnabled = true
         textView.font = .monospacedSystemFont(ofSize:14,weight:.regular); textView.textContainerInset = NSSize(width:12,height:8)
@@ -341,21 +341,23 @@ final class ScratchpadEditor: NSObject, NSWindowDelegate, NSTextViewDelegate, Dr
         scroll.documentView = textView
         let ruler = WorkspaceLineNumbers(scrollView:scroll,textView:textView); lineNumbers = ruler
         scroll.verticalRulerView = ruler; scroll.hasVerticalRuler = true; scroll.rulersVisible = true
-        WorkspaceStyle.fillWidth(scroll,in:left); scroll.heightAnchor.constraint(greaterThanOrEqualToConstant:220).isActive = true
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant:220).isActive = true
         let previewBackground = WorkspaceSurface(); previewSurface = previewBackground
         previewBox.orientation = .vertical; previewBox.alignment = .leading; previewBox.spacing = 0
         previewBackground.addSubview(previewBox); WorkspaceStyle.pin(previewBox,to:previewBackground)
-        let previewHeading = WorkspaceStyle.row(); previewHeading.heightAnchor.constraint(equalToConstant:46).isActive = true; previewHeading.edgeInsets = NSEdgeInsets(top:15,left:24,bottom:15,right:22)
+        let previewHeading = WorkspaceStyle.row(); previewHeading.heightAnchor.constraint(equalToConstant:28).isActive = true; previewHeading.edgeInsets = NSEdgeInsets(top:4,left:18,bottom:4,right:18)
         previewLabel.font = .systemFont(ofSize:11); previewLabel.textColor = WorkspaceStyle.muted
-        previewHeading.addArrangedSubview(previewLabel); previewHeading.addArrangedSubview(WorkspaceStyle.label("实时更新",size:10,color:WorkspaceStyle.subtle)); previewHeading.addArrangedSubview(WorkspaceStyle.spacer())
-        let book = NSImageView(image:WorkspaceStyle.symbol("book")!); book.contentTintColor = WorkspaceStyle.subtle; previewHeading.addArrangedSubview(book)
+        previewLabel.lineBreakMode = .byTruncatingTail
+        previewHeading.addArrangedSubview(previewLabel); previewHeading.addArrangedSubview(WorkspaceStyle.spacer())
         WorkspaceStyle.fillWidth(previewHeading,in:previewBox)
-        content.addArrangedSubview(sourceSurface); content.addArrangedSubview(previewBackground); WorkspaceStyle.fillWidth(content,in:root)
-        sourceSurface.heightAnchor.constraint(equalTo:content.heightAnchor).isActive = true; previewBackground.heightAnchor.constraint(equalTo:content.heightAnchor).isActive = true
+        content.addArrangedSubview(scroll); content.addArrangedSubview(previewBackground); WorkspaceStyle.fillWidth(content,in:root)
+        scroll.heightAnchor.constraint(equalTo:content.heightAnchor).isActive = true; previewBackground.heightAnchor.constraint(equalTo:content.heightAnchor).isActive = true
         let bottomLine = NSBox(); bottomLine.boxType = .separator; WorkspaceStyle.fillWidth(bottomLine,in:root)
         let bottom = WorkspaceStyle.row(spacing:8); bottom.heightAnchor.constraint(equalToConstant:38).isActive = true; bottom.edgeInsets = NSEdgeInsets(top:4,left:18,bottom:4,right:16)
         status.font = .systemFont(ofSize:10); status.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         bottom.addArrangedSubview(status); bottom.addArrangedSubview(WorkspaceStyle.spacer())
+        bottom.addArrangedSubview(savedLabel)
+        bottom.setCustomSpacing(16,after:savedLabel)
         formatPicker.addItems(withTitles:ScratchpadFormat.allCases.map(\.title)); formatPicker.target = self; formatPicker.action = #selector(changeFormat)
         formatPicker.isBordered = false; formatPicker.font = .systemFont(ofSize:10); formatPicker.setAccessibilityLabel("文档格式"); bottom.addArrangedSubview(formatPicker)
         bottom.addArrangedSubview(WorkspaceStyle.label("/  UTF-8  /",size:10,color:WorkspaceStyle.subtle))

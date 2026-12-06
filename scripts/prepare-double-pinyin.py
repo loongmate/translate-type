@@ -32,11 +32,48 @@ for line in english.splitlines():
     '---\nname: fangcun_double\nversion: "1.1"\nsort: by_weight\n'
     'import_tables:\n  - pinyin_simp\n  - base\n  - fangcun_emoji_names\n  - fangcun_english\n...\n')
 base = (RESOURCES / 'translate_type.schema.yaml').read_text()
+syllables = set()
+for line in (RESOURCES / 'pinyin_simp.dict.yaml').read_text().splitlines():
+    fields = line.split('\t')
+    if len(fields) >= 3 and fields[2].isdigit():
+        syllables.update(fields[1].split())
+
+
+def double_pinyin_codes(algebra, keys):
+    spellings = {syllable: {syllable} for syllable in syllables}
+    for rule in algebra:
+        operation, pattern, replacement, *_ = rule.split('/')
+        if operation == 'xlit':
+            translation = str.maketrans(pattern, replacement)
+            spellings = {syllable: {code.translate(translation) for code in codes}
+                         for syllable, codes in spellings.items()}
+            continue
+        expression = re.compile(pattern)
+        replacement = re.sub(r'\$(\d+)', lambda match: f'\\g<{match[1]}>', replacement)
+        for syllable, codes in spellings.items():
+            if operation == 'erase':
+                spellings[syllable] = {code for code in codes if not expression.search(code)}
+            elif operation == 'xform':
+                spellings[syllable] = {expression.sub(replacement, code) for code in codes}
+            elif operation == 'derive':
+                spellings[syllable] = codes | {expression.sub(replacement, code) for code in codes}
+            else:
+                raise ValueError(f'Unsupported spelling operation: {operation}')
+    result = {}
+    for syllable, codes in sorted(spellings.items()):
+        valid = sorted(code for code in codes if len(code) == 2 and code[0] in alphabet and code[1] in keys)
+        if valid:
+            result[syllable] = valid
+    return result
+
+
+correction_codes = {}
 for key, layout in layouts.items():
     schema = 'fangcun_' + key
     rules = layout['algebra'] + [f'xlit/{protected}/{alphabet}/',
                                 r'derive/^([a-z;]+)$/\U$1/', r'derive/^([a-z])/\U$1/']
     keys = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ' + (';' if key in ['sogou', 'microsoft', 'ziguang'] else '')
+    correction_codes[schema] = double_pinyin_codes(layout['algebra'], keys)
     speller = (f'speller:\n  alphabet: {keys}\n'
                '  initials: abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\n'
                '  delimiter: " \'"\n  algebra:\n' +
@@ -51,6 +88,9 @@ for key, layout in layouts.items():
               f'# Keyboard mapping: iDvel/rime-ice/{layout["source"]}\n'
               f'# Revision: {layout["revision"]}; see RIMEICE-LICENSE.txt.\n')
     (RESOURCES / (schema + '.schema.yaml')).write_text(header + text)
+(RESOURCES / 'double-pinyin-codes.json').write_text(
+    '{\n' + ',\n'.join(f'  {json.dumps(schema)}: {json.dumps(codes, separators=(",", ":"))}'
+                       for schema, codes in correction_codes.items()) + '\n}\n')
 (RESOURCES / 'default.yaml').write_text('config_version: "1.1"\nschema_list:\n'
     '  - schema: translate_type\n' + ''.join(f'  - schema: fangcun_{key}\n' for key in layouts)
     + 'menu:\n  page_size: 5\n')

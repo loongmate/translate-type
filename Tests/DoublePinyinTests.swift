@@ -79,7 +79,44 @@ import Foundation
             }
         }
         try switchingTests()
+        try correctionTests(store:store)
         print("ALL DOUBLE PINYIN TESTS PASSED")
+    }
+    @MainActor private static func correctionTests(store:ConfigurationStore) throws {
+        store.typoCorrectionEnabled = true
+        defer { store.typoCorrectionEnabled = false }
+        let fixtures: [(PinyinLayout,String,String)] = [
+            (.sogou,"nihk","nihl"), (.flypy,"nihc","nihv"), (.natural,"nihk","nihl"),
+            (.microsoft,"nihk","nihl"), (.abc,"nihk","nihl"),
+            (.pinyinJiajia,"nihd","nihs"), (.ziguang,"nihq","nihw")
+        ]
+        for (layout,correct,typo) in fixtures {
+            let session = CompositionSession(engine:try PinyinEngine(layout:layout),translateEnabled:false,store:store)
+            var output = ""; session.onInsert = { output += $0 }
+            type(correct,in:session); session.handle(key:32)
+            check(output == "你好","\(layout.name)：打开纠错后正确编码 \(correct) 仍上屏你好")
+            type(typo,in:session)
+            guard let index = session.snapshot.correctionIndex else { fatalError("\(layout.name)：\(typo) 缺纠错候选，实际 \(session.candidates)") }
+            check(session.candidates[index] == "你好","\(layout.name)：\(typo) 提供纠错候选你好")
+            session.handle(key:49+index)
+            check(output == "你好你好" && !session.hasPendingInput,"\(layout.name)：数字键选择纠错候选并结束组合")
+            type(typo,in:session); session.handle(key:0xff0d)
+            check(output.hasSuffix(typo),"\(layout.name)：Enter 保留误按的原始编码")
+        }
+        let semicolon = CompositionSession(engine:try PinyinEngine(layout:.sogou),translateEnabled:false,store:store)
+        var output = ""; semicolon.onInsert = { output += $0 }
+        type("bzjl",in:semicolon)
+        check(semicolon.snapshot.correctionIndex.map { semicolon.candidates[$0] } == "北京","搜狗双拼：同行相邻键 l 与 ; 参与纠错")
+        semicolon.handle(key:0xff1b); type("bzj;",in:semicolon); semicolon.handle(key:32)
+        check(output == "北京","搜狗双拼：分号继续用作合法韵母键")
+        type("nihl",in:semicolon)
+        check(semicolon.snapshot.highlightedCandidate == "你还","搜狗双拼：纠错候选你好仍保留合法输入你还在首位")
+        guard let oldIndex = semicolon.snapshot.correctionIndex else { fatalError("搜狗双拼应提供纠错候选") }
+        try semicolon.requestPinyinLayout(.flypy)
+        semicolon.handle(key:49+oldIndex); type("nihv",in:semicolon)
+        check(semicolon.pinyinLayout == .flypy && output == "北京你好" && semicolon.snapshot.correctionIndex.map { semicolon.candidates[$0] } == "你好","切换双拼方案后，原纠错开关继续生效并按新键位查找")
+        store.typoCorrectionEnabled = false; semicolon.refreshRankingSettings()
+        check(semicolon.snapshot.correctionIndex == nil,"关闭同一个开关即停止双拼纠错")
     }
     @MainActor static func switchingTests() throws {
         let s = CompositionSession(engine:try PinyinEngine(layout:.sogou),translateEnabled:true)

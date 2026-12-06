@@ -12,6 +12,8 @@ final class SettingsWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let addButton = NSButton()
     private let pinyinMode = NSPopUpButton()
     private let contextAwareness = NSButton(checkboxWithTitle:"连续输入时感知上下文",target:nil,action:nil)
+    private let typoCorrection = NSButton(checkboxWithTitle:"纠错实验",target:nil,action:nil)
+    private let personalRanking = NSButton(checkboxWithTitle:"根据选词调整排序（实验）",target:nil,action:nil)
     private let doublePinyin = NSPopUpButton()
     private let editorShortcut = ShortcutRecorder()
     private let pinyinExample = NSTextField(wrappingLabelWithString:"")
@@ -100,6 +102,9 @@ final class SettingsWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     @objc private func updatePinyinControls() {
         let store = ConfigurationStore.shared
         contextAwareness.state = store.contextAwarenessEnabled ? .on : .off
+        typoCorrection.state = store.typoCorrectionEnabled ? .on : .off
+        personalRanking.state = store.personalRankingEnabled ? .on : .off
+        personalRanking.isEnabled = store.contextAwarenessEnabled
         pinyinMode.selectItem(at:store.pinyinLayout == .fullPinyin ? 0 : 1)
         doublePinyin.isEnabled = store.pinyinLayout != .fullPinyin
         doublePinyin.selectItem(at:PinyinLayout.doublePinyin.firstIndex(of:store.lastDoublePinyinLayout) ?? 0)
@@ -113,7 +118,26 @@ final class SettingsWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
     @objc private func changeContextAwareness() {
         ConfigurationStore.shared.contextAwarenessEnabled = contextAwareness.state == .on
+        updatePinyinControls()
         NotificationCenter.default.post(name:.contextAwarenessChanged,object:nil)
+    }
+    @objc private func changeTypoCorrection() {
+        ConfigurationStore.shared.typoCorrectionEnabled = typoCorrection.state == .on
+        NotificationCenter.default.post(name:.typoCorrectionChanged,object:nil)
+    }
+    @objc private func changePersonalRanking() {
+        ConfigurationStore.shared.personalRankingEnabled = personalRanking.state == .on
+        NotificationCenter.default.post(name:.personalRankingChanged,object:nil)
+    }
+    @objc private func resetPersonalRanking() {
+        do {
+            try PinyinEngine.resetPersonalRanking()
+            NotificationCenter.default.post(name:.personalRankingChanged,object:nil)
+        } catch {
+            let alert = NSAlert(error:error)
+            alert.messageText = "无法清除选词学习"
+            alert.beginSheetModal(for:window)
+        }
     }
     @objc private func changeDoublePinyin() {
         guard PinyinLayout.doublePinyin.indices.contains(doublePinyin.indexOfSelectedItem) else { return }
@@ -205,6 +229,18 @@ final class SettingsWindow: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         contextAwareness.identifier = NSUserInterfaceItemIdentifier("context-awareness"); full(contextAwareness)
         let contextHint = NSTextField(wrappingLabelWithString:"连续确认中文后，候选窗显示小链环图标，悬停可查看说明。失焦、移动光标或删改后暂停；重新聚焦并确认中文后再启用。本地处理，不调用 AI。")
         contextHint.font = .systemFont(ofSize:12); contextHint.textColor = .secondaryLabelColor; full(contextHint)
+        typoCorrection.target = self; typoCorrection.action = #selector(changeTypoCorrection)
+        typoCorrection.identifier = NSUserInterfaceItemIdentifier("typo-correction")
+        typoCorrection.toolTip = "全拼和双拼都支持 QWERTY 同行相邻误键纠错。"
+        full(typoCorrection)
+        personalRanking.target = self; personalRanking.action = #selector(changePersonalRanking)
+        personalRanking.identifier = NSUserInterfaceItemIdentifier("personal-ranking")
+        personalRanking.toolTip = "连续输入时，使用主动选择的候选在本机学习。需开启上下文感知。"
+        let resetRanking = NSButton(title:"清除学习",target:self,action:#selector(resetPersonalRanking))
+        resetRanking.bezelStyle = .rounded; resetRanking.controlSize = .small
+        let rankingOptions = NSStackView(views:[personalRanking,resetRanking])
+        rankingOptions.orientation = .horizontal; rankingOptions.spacing = 12
+        root.addArrangedSubview(rankingOptions)
         full(divider())
         editorShortcut.configure(); full(editorShortcut)
         full(label("在方寸输入法中生效；编辑区 Enter 换行，Ctrl＋Enter 执行 AI 动作。"))
@@ -314,4 +350,6 @@ extension Notification.Name {
     static let modelConfigurationChanged = Notification.Name("TranslateType.modelConfigurationChanged")
     static let pinyinLayoutChanged = Notification.Name("FangCun.pinyinLayoutChanged")
     static let contextAwarenessChanged = Notification.Name("FangCun.contextAwarenessChanged")
+    static let typoCorrectionChanged = Notification.Name("FangCun.typoCorrectionChanged")
+    static let personalRankingChanged = Notification.Name("FangCun.personalRankingChanged")
 }

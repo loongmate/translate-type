@@ -128,20 +128,62 @@ import Foundation
                 func result() -> String { mode == 0 ? output : s.draft }
                 let label = "\(layout.name)/\(mode)"
                 var confirmed = ""
-                for domain in ["baidu.com/a-b?x=1+2", "Example.CN", "example.net", "example.org", "www.baidu.com"] {
+                for domain in ["baidu.com/a-b?x=1+2", "Example.CN", "example.net", "example.org", "www.baidu.com",
+                               "ditu.baidu.com", "api.maps.Example.org/v2"] {
                     type(domain,in:s)
                     check(result() == confirmed && s.snapshot.input == domain && s.snapshot.preedit == domain && engine.isLiteralInput,label+"：\(domain) 整段保持原文")
                     s.handle(key:32)
                     confirmed += domain
                     check(result() == confirmed && !s.hasPendingInput,label+"：原样提交域名后恢复拼音")
                 }
+                for (domain,confirmation) in [("chaofan.wang",32),("project.dev",0xff0d),("sync.team.museum",32),
+                                              ("chaofan.WANG/path?x=1",0xff0d)] {
+                    type(domain,in:s)
+                    check(result() == confirmed && s.snapshot.preedit == domain,label+"：\(domain) 整段显示为域名")
+                    s.handle(key:confirmation)
+                    confirmed += domain
+                    check(result() == confirmed && !s.hasPendingInput,label+"：原样确认 \(domain)")
+                }
+                type(hello+".wang",in:s)
+                s.handle(key:0xff53)
+                check(s.highlighted == 1 && s.snapshot.preedit.hasPrefix("你好。"),label+"：网址也可切到中文候选")
+                let chineseChoice = s.candidates[1]
+                s.handle(key:32)
+                confirmed += "你好。"+chineseChoice
+                check(result() == confirmed && !s.hasPendingInput,label+"：空格确认高亮中文候选")
+                type(hello+".wangzhe",in:s)
+                check(s.snapshot.preedit.hasPrefix("你好。") && result() == confirmed,label+"：继续输入后按完整后缀重新判断")
+                s.handle(key:0xff0d)
+                confirmed += "你好。wangzhe"
+                check(result() == confirmed && !s.hasPendingInput,label+"：后续拼音仍可使用 Enter 原样提交")
                 type(hello+".n",in:s)
                 check(result() == confirmed && s.snapshot.preedit == "你好。n",label+"：可能的网址后缀暂留预编辑")
                 type("i",in:s)
-                confirmed += "你好。"
-                check(result() == confirmed && s.snapshot.input == "ni" && !engine.hasPendingPeriod,label+"：排除网址后确认句号，完整重放后续拼音")
+                check(result() == confirmed && s.snapshot.input == hello+".ni" && s.snapshot.preedit == "你好。ni" &&
+                      s.candidates.first != hello+".ni" && s.candidates.contains(hello+".ni"),label+"：.ni 同时提供拼音和域名，默认继续中文")
                 s.handle(key:0xff0d)
-                confirmed += "ni"
+                confirmed += "你好。ni"
+                check(result() == confirmed && !s.hasPendingInput,label+"：回车确认句号，最后一段拼音原样提交")
+                type(hello+".ni",in:s)
+                let choice = s.candidates[0]
+                s.choose(0)
+                confirmed += "你好。"+choice
+                check(result() == confirmed && !s.hasPendingInput,label+"：点击第二句候选，一次提交句号和所选词")
+                type(hello+".ni",in:s)
+                check(s.candidates.last == hello+".ni",label+"：短后缀的原文排在拼音候选后面")
+                s.handle(key:48+s.candidates.count)
+                confirmed += hello+".ni"
+                check(result() == confirmed && !s.hasPendingInput,label+"：可用候选编号原样确认短后缀域名")
+                type("ditu.baidu.",in:s)
+                s.handle(key:0xff08)
+                check(s.snapshot.input == "ditu.baidu" && result() == confirmed,label+"：退格撤销子域名之间的点")
+                type(".com",in:s)
+                s.handle(key:32)
+                confirmed += "ditu.baidu.com"
+                check(result() == confirmed && !s.hasPendingInput,label+"：编辑后完整确认多级域名")
+                type(hello+"."+hello+".,",in:s)
+                confirmed += "你好。你好。，"
+                check(result() == confirmed && !s.hasPendingInput,label+"：多句拼音遇到逗号时确认整段中文")
                 type(hello+".co",in:s)
                 for _ in 0..<3 { s.handle(key:0xff08) }
                 check(result() == confirmed && s.snapshot.input == hello && !engine.hasPendingPeriod,label+"：退格删掉后缀和句号后恢复原候选")
@@ -184,7 +226,10 @@ import Foundation
         type("hai.",in:contextual)
         check(contextual.markedText == "海。" && output.isEmpty,"待定句号显示上下文排序后的高亮候选")
         type("hai",in:contextual)
-        check(output == "海。" && contextual.snapshot.input == "hai" && !contextual.contextActive,"句号后的拼音不沿用上一句的上下文")
+        check(output.isEmpty && contextual.snapshot.input == "hai.hai" && !contextual.contextActive,"句号后的拼音预览不沿用上一句的上下文")
+        let choice = contextual.candidates[contextual.highlighted]
+        contextual.handle(key:32)
+        check(output == "海。"+choice && !contextual.hasPendingInput,"空格确认新候选及上一句的高亮词，预期 海。\(choice)，实际 \(output)")
         print("ALL PUNCTUATION TESTS PASSED: \(cases) pending-input cases, \(checks) assertions")
     }
     @MainActor static func type(_ text:String,in session:CompositionSession) {

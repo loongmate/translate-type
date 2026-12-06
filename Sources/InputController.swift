@@ -108,6 +108,8 @@ final class TTInputController: IMKInputController {
             NotificationCenter.default.addObserver(self,selector:#selector(candidateActionChanged),name:.aiActionsChanged,object:ConfigurationStore.shared)
             NotificationCenter.default.addObserver(self,selector:#selector(pinyinLayoutChanged),name:.pinyinLayoutChanged,object:nil)
             NotificationCenter.default.addObserver(self,selector:#selector(contextSettingChanged),name:.contextAwarenessChanged,object:nil)
+            NotificationCenter.default.addObserver(self,selector:#selector(rankingSettingsChanged),name:.typoCorrectionChanged,object:nil)
+            NotificationCenter.default.addObserver(self,selector:#selector(rankingSettingsChanged),name:.personalRankingChanged,object:nil)
             DistributedNotificationCenter.default().addObserver(self,selector:#selector(inputSourceChanged),name:Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),object:nil)
         }
         pinyinLayoutChanged(); candidateActionChanged()
@@ -243,6 +245,7 @@ final class TTInputController: IMKInputController {
     @objc private func configurationChanged() { session?.configurationChanged() }
     @objc private func candidateActionChanged() { session?.refreshCandidateAction() }
     @objc private func contextSettingChanged() { session?.invalidateContext("setting-changed"); refresh() }
+    @objc private func rankingSettingsChanged() { session?.refreshRankingSettings(force:true) }
     @objc private func pinyinLayoutChanged() {
         do { try session?.requestPinyinLayout(ConfigurationStore.shared.pinyinLayout) }
         catch { NSLog("拼音方案切换失败：%@",error.localizedDescription) }

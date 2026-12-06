@@ -21,6 +21,7 @@ enum PinyinLayout: String, CaseIterable, Codable, Sendable {
         }
     }
     var shortName: String { name.replacingOccurrences(of:"双拼",with:"") }
+    var usesSemicolonForPinyin: Bool { self == .sogou || self == .microsoft || self == .ziguang }
     static var doublePinyin: [PinyinLayout] { allCases.filter { $0 != .fullPinyin } }
 }
 struct ModelConfiguration: Codable, Equatable, Sendable {
@@ -134,6 +135,14 @@ final class ConfigurationStore {
     var contextAwarenessEnabled: Bool {
         get { defaults.object(forKey:"contextAwarenessEnabled") as? Bool ?? true }
         set { defaults.set(newValue,forKey:"contextAwarenessEnabled") }
+    }
+    var typoCorrectionEnabled: Bool {
+        get { defaults.bool(forKey:"typoCorrectionEnabled") }
+        set { defaults.set(newValue,forKey:"typoCorrectionEnabled") }
+    }
+    var personalRankingEnabled: Bool {
+        get { defaults.bool(forKey:"personalRankingEnabled") }
+        set { defaults.set(newValue,forKey:"personalRankingEnabled") }
     }
     var pinyinLayout: PinyinLayout {
         get { PinyinLayout(rawValue:defaults.string(forKey:"pinyinLayout") ?? "") ?? .fullPinyin }

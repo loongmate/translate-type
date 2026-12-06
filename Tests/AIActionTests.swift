@@ -89,10 +89,15 @@ import InputMethodKit
             e.window.makeFirstResponder(view); view.keyDown(with:event)
         }
         ui.replaceEditorText("头旧尾",selection:NSRange(location:1,length:1))
-        for c in "baidu.com/path" { key(String(c),in:e.source) }
-        check(e.source.string == "头baidu.com/path尾" && ui.draft == "头旧尾" && ui.hasPendingInput,"原生编辑区在选区显示裸域名和半角路径")
+        for c in "ditu.baidu.com/path" { key(String(c),in:e.source) }
+        check(e.source.string == "头ditu.baidu.com/path尾" && ui.draft == "头旧尾" && ui.hasPendingInput,"原生编辑区在选区显示多级域名和半角路径")
         key(" ",49,in:e.source)
-        check(ui.draft == "头baidu.com/path尾" && !ui.hasPendingInput,"确认域名只替换原选区")
+        check(ui.draft == "头ditu.baidu.com/path尾" && !ui.hasPendingInput,"确认域名只替换原选区")
+        ui.replaceEditorText("头旧尾",selection:NSRange(location:1,length:1))
+        for c in "chaofan.wang" { key(String(c),in:e.source) }
+        check(e.source.string == "头chaofan.wang尾" && ui.hasPendingInput,"原生编辑区显示 .wang 原文候选")
+        key("\r",36,in:e.source)
+        check(ui.draft == "头chaofan.wang尾" && !ui.hasPendingInput,"原生编辑区回车原样确认 .wang")
         ui.replaceEditorText("头旧尾",selection:NSRange(location:1,length:1))
         for c in "nihao" { key(String(c),in:e.source) }
         key(".",47,in:e.source)

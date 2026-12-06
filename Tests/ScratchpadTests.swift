@@ -27,6 +27,8 @@ import WebKit
         check(NSApp.sendAction(entry.action!,to:entry.target,from:entry) && editor.window.isVisible && askCount == 0,"菜单打开独立编辑器，不触发问 AI")
         let state = editor.session!
         check(!editor.previewVisible && state.draft.isEmpty,"初次打开只显示空白文本编辑器")
+        let editorScroll = editor.textView.enclosingScrollView!
+        check(editorScroll.rulersVisible && editorScroll.clipsToBounds,"行号栏显示且绘制限制在正文范围内")
         check(DraftEditor.shared.session == nil && !state.agent.isRunning,"与问 AI 的草稿和会话相互独立")
         check(ScratchpadFormat.detect("# 标题",filename:nil) == .markdown,"自动识别 Markdown 标题")
         check(ScratchpadFormat.detect("这是 *斜体* 和 ~~删除线~~",filename:nil) == .markdown,"自动识别行内 Markdown")

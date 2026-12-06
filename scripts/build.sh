@@ -37,6 +37,8 @@ for ARCH in "${ARCHS[@]}"; do
 done
 cp "$RIME/lib/librime.1.17.0.dylib" "$APP/Contents/Frameworks/librime.1.dylib"
 cp Resources/*.yaml Resources/*LICENSE.txt Resources/*.pdf Resources/*.tiff Resources/*.icns "$APP/Contents/Resources/"
+cp Resources/domain-suffixes.txt "$APP/Contents/Resources/"
+cp Resources/double-pinyin-codes.json "$APP/Contents/Resources/"
 cp -R Resources/opencc "$APP/Contents/Resources/"
 cp -R Resources/Preview "$APP/Contents/Resources/"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"

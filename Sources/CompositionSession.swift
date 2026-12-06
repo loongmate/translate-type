@@ -49,6 +49,8 @@ final class CompositionSession {
     init(engine: PinyinEngine, translateEnabled: Bool, store:ConfigurationStore = .shared) {
         self.engine = engine; self.translateEnabled = translateEnabled
         candidateStore = store; candidateAction = store.candidateAction
+        engine.typoCorrectionEnabled = store.typoCorrectionEnabled
+        engine.personalRankingEnabled = store.personalRankingEnabled
     }
     var markedText: String {
         guard hasPendingInput else { return draft }
@@ -268,7 +270,18 @@ final class CompositionSession {
         // Never flush or reinterpret a composition to change keyboard layout.
         // The already-confirmed translation draft belongs to the session.
         guard !hasPendingInput, let replacement = nextEngine else { return }
+        replacement.typoCorrectionEnabled = candidateStore.typoCorrectionEnabled
+        replacement.personalRankingEnabled = candidateStore.personalRankingEnabled
         engine = replacement; nextEngine = nil; snapshot = .empty
+    }
+    func refreshRankingSettings(force:Bool = false) {
+        let correction = candidateStore.typoCorrectionEnabled
+        let personal = candidateStore.personalRankingEnabled
+        guard force || correction != engine.typoCorrectionEnabled || personal != engine.personalRankingEnabled else { return }
+        engine.typoCorrectionEnabled = correction
+        engine.personalRankingEnabled = personal
+        snapshot = engine.snapshot()
+        onUpdate?()
     }
     private func consume(_ state: PinyinSnapshot) {
         snapshot = state; snapshot.commit = ""
@@ -339,6 +352,7 @@ final class CompositionSession {
     @discardableResult
     func handle(key: Int, control: Bool = false, shift: Bool = false, command: Bool = false, option: Bool = false) -> Bool {
         applyPendingPinyinLayout()
+        refreshRankingSettings()
         if command || control || option || [0xff08,0xffff,0xff1b,0xff09,0xff50,0xff57].contains(key) {
             // A host shortcut may immediately commit this composition. Keep
             // the displayed word selected even as ordinary ordering returns.
@@ -378,7 +392,7 @@ final class CompositionSession {
             flushOriginal(); return false
         }
         if key == 0xff09 && translateEnabled && !markedText.isEmpty { flushOriginal(); return false }
-        if !asciiMode && !engine.isLiteralInput && !engine.hasPendingPeriod && hasPendingInput && !snapshot.candidates.isEmpty && [45,61,43].contains(key) {
+        if !asciiMode && engine.canPageCandidates && hasPendingInput && !snapshot.candidates.isEmpty && [45,61,43].contains(key) {
             // - goes back; both = and Shift+= (+) go forward. Strip Shift
             // for the page action, and consume boundary keys without inserting
             // punctuation or implicitly confirming the highlighted candidate.

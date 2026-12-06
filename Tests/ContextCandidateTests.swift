@@ -95,15 +95,22 @@ import InputMethodKit
         let oldTranslate = ConfigurationStore.shared.translateEnabled
         let oldLayout = ConfigurationStore.shared.pinyinLayout
         let oldContext = ConfigurationStore.shared.contextAwarenessEnabled
+        let oldCorrection = ConfigurationStore.shared.typoCorrectionEnabled
+        let oldPersonalRanking = ConfigurationStore.shared.personalRankingEnabled
         ConfigurationStore.shared.translateEnabled = false; ConfigurationStore.shared.pinyinLayout = .fullPinyin
         ConfigurationStore.shared.contextAwarenessEnabled = true
+        ConfigurationStore.shared.typoCorrectionEnabled = false
+        ConfigurationStore.shared.personalRankingEnabled = false
         defer {
             ConfigurationStore.shared.translateEnabled = oldTranslate; ConfigurationStore.shared.pinyinLayout = oldLayout
             ConfigurationStore.shared.contextAwarenessEnabled = oldContext
+            ConfigurationStore.shared.typoCorrectionEnabled = oldCorrection
+            ConfigurationStore.shared.personalRankingEnabled = oldPersonalRanking
         }
         let server = IMKServer(name:"FangCunContextTests_"+UUID().uuidString,bundleIdentifier:Bundle.main.bundleIdentifier!)!
         let client = TextClient()
-        let controller = TTInputController(server:server,delegate:nil,client:client)!
+        let controller = TTInputController(server:server,delegate:nil,client:nil)!
+        controller.activateServer(client)
         defer { controller.deactivateServer(client) }
         var timestamp = 1.0
         @discardableResult func key(_ chars:String,_ code:UInt16 = 0,flags:NSEvent.ModifierFlags = [],target:TextClient? = nil)->Bool {
@@ -165,11 +172,41 @@ import InputMethodKit
         let unrankedNow = try composition(nil).candidates[0]
         key(" ",49); check(client.text.string == "上"+unrankedNow,"设置关闭后不残留错误候选索引")
         ConfigurationStore.shared.contextAwarenessEnabled = true
+        ConfigurationStore.shared.typoCorrectionEnabled = true
+        NotificationCenter.default.post(name:.typoCorrectionChanged,object:nil)
+        restart(); type("dangan"); key(" ",49)
+        check(client.text.string == "档案","真实 NSTextView：无上下文的合法 dangan 保留档案")
+        restart(); type("jiejue"); key(" ",49); type("dangan")
+        check(client.text.hasMarkedText() && controller.contextStatus.active,"真实 NSTextView：核对解决后继续输入误键")
+        key(" ",49)
+        check(client.text.string == "解决方案" && !client.text.hasMarkedText(),"真实 NSTextView：解决后 dangan 空格纠正为方案")
+        restart(); type("jiejue"); key(" ",49); type("dangan")
+        ConfigurationStore.shared.typoCorrectionEnabled = false
+        NotificationCenter.default.post(name:.typoCorrectionChanged,object:nil)
+        key(" ",49)
+        check(client.text.string == "解决档案","真实 NSTextView：关闭纠错立即恢复档案首选")
+        ConfigurationStore.shared.personalRankingEnabled = true
+        NotificationCenter.default.post(name:.personalRankingChanged,object:nil)
+        for _ in 0..<3 {
+            seed(); type("hai")
+            let candidates = try composition().candidates
+            guard let requested = candidates.firstIndex(of:"还"), requested > 0 else { fatalError("学习前的现有排序应保留海") }
+            key(String(requested+1))
+            check(client.text.string == "上还","真实 NSTextView：主动选词反馈进入 LTR")
+        }
+        seed(); type("hai"); key(" ",49)
+        check(client.text.string == "上还","真实 NSTextView：LTR 学会在相同前文优先选还")
+        seed(); type("hai")
+        try PinyinEngine.resetPersonalRanking()
+        NotificationCenter.default.post(name:.personalRankingChanged,object:nil)
+        key(" ",49)
+        check(client.text.string == "上海","真实 NSTextView：清除 LTR 立即恢复原首选")
+        ConfigurationStore.shared.personalRankingEnabled = false
         ConfigurationStore.shared.translateEnabled = true
         // A new controller represents a fresh focus with translation enabled.
         controller.deactivateServer(client)
         let draftClient = TextClient()
-        let draftController = TTInputController(server:server,delegate:nil,client:draftClient)!
+        let draftController = TTInputController(server:server,delegate:nil,client:nil)!
         draftController.activateServer(draftClient)
         func draftKey(_ character:Character) {
             let event = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:timestamp,windowNumber:0,context:nil,characters:String(character),charactersIgnoringModifiers:String(character),isARepeat:false,keyCode:character == " " ? 49 : 0)!

@@ -207,7 +207,7 @@ import Carbon
                 if translating { key("e",14,flags:[.control,.shift]) }
                 let before = client.text.string
                 var expectedSymbols = before
-                for text in ["test@example.com","foo_bar_v2","cmd|grep","obj{key}","var$value","path~backup","baidu.com","www.baidu.com"] {
+                for text in ["test@example.com","foo_bar_v2","cmd|grep","obj{key}","var$value","path~backup","baidu.com","ditu.baidu.com","www.baidu.com","chaofan.wang"] {
                     type(text)
                     precondition(client.text.string == expectedSymbols+text && client.text.hasMarkedText(),"\(text)：真实输入框符号不自动选词或上屏")
                     key(" ",49)

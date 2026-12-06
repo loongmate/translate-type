@@ -26,7 +26,27 @@ import WebKit
         let renderer = ScratchpadRenderer(library:root.appendingPathComponent("Resources/Preview/marked-18.1.1.umd.js"))
         let scratch = ScratchpadEditor(store:ScratchpadStore(url:temp.appendingPathComponent("draft.json")),renderer:renderer)
         let markdown = "# 给想法一点空间\n\n有些想法，值得先记下来。\n不必急着整理，也不必立刻有答案。\n\n## 这周，想做的几件事\n\n- [x] 记录那些一闪而过的灵感\n- [ ] 把零散的笔记整理成文章\n- [ ] 留一个下午，专心做点喜欢的事\n\n## 一个小小的约定\n\n先写下来，再慢慢变好。\n让工具轻一点，让表达自由一点。\n\n> 方寸之间，也能装下很多可能。"
-        scratch.show(); scratch.replaceText(markdown); scratch.setPreviewVisible(true)
+        scratch.show()
+        scratch.window.setContentSize(scratch.window.contentMinSize)
+        scratch.replaceText(markdown,filename:String(repeating:"长文件名",count:30) + ".md")
+        let scratchContent = scratch.window.contentView!
+        let scroll = scratch.textView.enclosingScrollView!
+        scratchContent.layoutSubtreeIfNeeded()
+        let scratchButtons = buttons(scratchContent)
+        let find = scratchButtons.first { $0.title == "查找" }!
+        let copy = scratchButtons.first { $0.title == "复制" }!
+        let save = scratchButtons.first { $0.title == "另存为" }!
+        check(find.superview === save.superview && copy.superview === save.superview,"查找、复制和文件操作位于同一行")
+        let findFrame = find.convert(find.bounds,to:scratchContent)
+        check(findFrame.width >= find.intrinsicContentSize.width && findFrame.maxX <= scratchContent.bounds.maxX,"最小窗口中的长文件名不挤占查找按钮")
+        let toolbar = find.superview!
+        let toolbarFrame = toolbar.convert(toolbar.bounds,to:scratchContent)
+        let editorFrame = scroll.convert(scroll.bounds,to:scratchContent)
+        check(abs(toolbarFrame.minY-editorFrame.maxY) <= 2 && editorFrame.width == scratchContent.bounds.width,"单栏正文紧接工具栏并占满窗口宽度")
+        find.performClick(nil)
+        check(scroll.isFindBarVisible,"点击查找按钮打开原生查找栏")
+        scroll.isFindBarVisible = false
+        scratch.replaceText(markdown); scratch.setPreviewVisible(true)
         scratch.window.appearance = NSAppearance(named:.aqua)
         for _ in 0..<400 { if scratch.previewReady && scratch.webView?.isLoading == false { break }; try await Task.sleep(nanoseconds:25_000_000) }
         check(scratch.previewReady,"新布局中的 WebKit 预览完成")
@@ -41,6 +61,15 @@ import WebKit
         let progress = AgentMessage(role:"assistant",calls:[call])
         let messages = [AgentMessage(role:"user",content:"整理本周想法"),progress,AgentMessage(role:"tool",content:"private-tool-result",callID:call.id,name:call.name),AgentMessage(role:"assistant",content:"## 行动清单\n\n- **收集灵感**：随手记录。\n- 留出一个下午。\n\n你好😀")]
         transcript.update(messages)
+        let userRange = (transcript.textView.string as NSString).range(of:"整理本周想法")
+        let userStyle = transcript.textView.textStorage!.attribute(.paragraphStyle,at:userRange.location,effectiveRange:nil) as! NSParagraphStyle
+        check(userStyle.alignment == .right,"用户消息段落右对齐")
+        transcript.layoutSubtreeIfNeeded(); transcript.textView.layoutManager!.ensureLayout(for:transcript.textView.textContainer!)
+        let userGlyphs = transcript.textView.layoutManager!.glyphRange(forCharacterRange:userRange,actualCharacterRange:nil)
+        var minX = CGFloat.greatestFiniteMagnitude, maxX = CGFloat.zero
+        transcript.textView.layoutManager!.enumerateLineFragments(forGlyphRange:userGlyphs) { _,used,_,_,_ in minX = min(minX,used.minX); maxX = max(maxX,used.maxX) }
+        let column = transcript.textView.textContainer!.size.width
+        check(column > 100 && maxX > column*0.9 && minX > column*0.6,"用户气泡贴近消息流右缘")
         check(!transcript.textView.string.contains("private-tool-result") && transcript.textView.string.contains("1 个工具步骤"),"工具详情默认折叠，回答可直接阅读")
         transcript.toggleToolDetails(progress.id)
         check(transcript.textView.string.contains("private-tool-result") && transcript.textView.string.contains("read_file"),"展开工具后保留真实参数与结果")

@@ -48,7 +48,7 @@ final class ChatTranscriptView: NSScrollView, NSTextViewDelegate {
             let message = messages[index]
             if message.role == "user" {
                 let user = paragraph.mutableCopy() as! NSMutableParagraphStyle
-                user.headIndent = 60; user.firstLineHeadIndent = 60; user.tailIndent = -12
+                user.alignment = .right; user.headIndent = 60; user.firstLineHeadIndent = 60; user.tailIndent = -12
                 let start = result.length
                 append(message.content,[.font:NSFont.systemFont(ofSize:14),.foregroundColor:WorkspaceStyle.ink,.paragraphStyle:user])
                 textView.userRanges.append(NSRange(location:start,length:result.length-start)); append("\n",body); gap(); gap()
@@ -151,11 +151,16 @@ final class ChatTranscriptTextView: NSTextView {
     var userRanges: [NSRange] = []
     override func drawBackground(in rect:NSRect) {
         super.drawBackground(in:rect)
-        guard let layoutManager, let textContainer else { return }
+        guard let layoutManager else { return }
         for range in userRanges where NSMaxRange(range) <= (string as NSString).length && range.length > 0 {
             let glyphs = layoutManager.glyphRange(forCharacterRange:range,actualCharacterRange:nil)
-            var bubble = layoutManager.boundingRect(forGlyphRange:glyphs,in:textContainer).offsetBy(dx:textContainerOrigin.x,dy:textContainerOrigin.y).insetBy(dx:-12,dy:-7)
-            bubble.size.width = min(bubble.width,bounds.width-bubble.minX-20)
+            var block = NSRect.null
+            layoutManager.enumerateLineFragments(forGlyphRange:glyphs) { _,used,_,lineGlyphs,_ in
+                guard NSIntersectionRange(lineGlyphs,glyphs).length > 0 else { return }
+                block = block.isNull ? used : block.union(used)
+            }
+            guard !block.isNull else { continue }
+            let bubble = NSOffsetRect(block,textContainerOrigin.x,textContainerOrigin.y).insetBy(dx:-12,dy:-7)
             if bubble.intersects(rect) { WorkspaceStyle.tint.setFill(); NSBezierPath(roundedRect:bubble,xRadius:10,yRadius:10).fill() }
         }
     }
